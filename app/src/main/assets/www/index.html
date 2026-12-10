@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1720">
+<title>Flange Torque</title>
+<style>
+  :root {
+    --bg: #0f1720; --card: #17212c; --line: #263342; --text: #e8eef4; --muted: #8fa1b3;
+    --accent: #f5a623; --accent-ink: #1a1204; --ok: #4cc38a; --warn: #f2c94c;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f6f8; --card: #ffffff; --line: #dde3ea; --text: #14202b; --muted: #5d6b79; --accent: #d98a00; --accent-ink: #fff; --warn: #a76b00; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  header { padding: 18px 16px 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  h1 small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  main { padding: 0 12px 32px; max-width: 640px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 8px 14px; font: inherit; font-size: 14px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 6px; }
+  select, input[type=number] { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { flex: 1 0 18%; padding: 10px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-weight: 600; }
+  .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .hero { text-align: center; padding: 18px 10px; }
+  .hero .val { font-size: 46px; font-weight: 800; letter-spacing: -1px; color: var(--accent); line-height: 1.05; }
+  .hero .unit { font-size: 18px; font-weight: 600; color: var(--muted); }
+  .hero .alt { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 15px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .kv div:nth-child(even) { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; font-size: 15px; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td:last-child, th:last-child { text-align: right; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .warn { color: var(--warn); font-size: 14px; margin: 8px 0 0; }
+  .note { color: var(--muted); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .seqlist { font-variant-numeric: tabular-nums; font-weight: 600; word-spacing: 2px; }
+  svg text { font: 600 11px system-ui, sans-serif; }
+  .err { color: #ff6b6b; }
+  nav.tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); max-width: 640px; margin: 0 auto; }
+  nav.tabs button { flex: 1; padding: 10px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; }
+  nav.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  [hidden] { display: none !important; }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .check:last-child { border-bottom: 0; }
+  .check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+  .check.done span { color: var(--muted); text-decoration: line-through; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); margin: 14px 0 2px; }
+  .big { font-size: 30px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .btn { width: 100%; padding: 12px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; margin-top: 12px; }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  input[type=text] { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  pre { white-space: pre-wrap; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 10px 0 0; }
+  .progress { font-size: 13px; color: var(--muted); }
+  .row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .row span { display: block; color: var(--muted); font-size: 13px; }
+  .row b { font-size: 15px; }
+  .topic { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 10px; color: var(--text); font: inherit; }
+  .topic b { display: block; font-size: 16px; }
+  .topic small { color: var(--accent); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .topic span { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+  ul.pts { margin: 4px 0 0; padding-left: 18px; }
+  ul.pts li { margin: 6px 0; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flange Torque<small>EN 1092-1 · PN6–40 · DN15–600</small></h1>
+  <div class="seg" role="group" aria-label="Units">
+    <button id="uMetric" aria-pressed="true">Metric</button>
+    <button id="uImperial" aria-pressed="false">Imperial</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="torque" aria-selected="true">Torque</button>
+  <button role="tab" data-tab="tools" aria-selected="false">Tools</button>
+  <button role="tab" data-tab="guide" aria-selected="false">Checklists</button>
+  <button role="tab" data-tab="learn" aria-selected="false">Learn</button>
+</nav>
+
+<main>
+<div id="tab-torque">
+  <section class="card">
+    <label>Pressure rating (PN)</label>
+    <div class="chips" id="pnChips"></div>
+    <label for="dn">Flange size</label>
+    <select id="dn"></select>
+    <label for="gasket">Gasket type</label>
+    <select id="gasket"></select>
+    <div class="grid2">
+      <div><label for="material">Bolt material</label><select id="material"></select></div>
+      <div><label for="lube">Lubricant</label><select id="lube"></select></div>
+    </div>
+    <details style="margin-top:12px">
+      <summary>Advanced: target stress and nut factor</summary>
+      <div class="grid2">
+        <div><label for="frac">Target bolt stress (% of yield)</label><input id="frac" type="number" min="1" max="90" step="1" inputmode="decimal"></div>
+        <div><label for="kval">Nut factor K</label><input id="kval" type="number" min="0.05" max="0.35" step="0.01" inputmode="decimal"></div>
+      </div>
+      <p class="note">These fill in from the gasket and lubricant you choose. Change them to match the gasket maker’s data sheet or your site procedure.</p>
+    </details>
+  </section>
+
+  <section class="card hero" aria-live="polite">
+    <div class="note" id="heroLabel"></div>
+    <div><span class="val" id="torque">–</span> <span class="unit" id="torqueUnit">Nm</span></div>
+    <div class="alt" id="torqueAlt"></div>
+    <div id="warnings"></div>
+  </section>
+
+  <section class="card">
+    <h2>Bolting</h2>
+    <div class="kv" id="bolting"></div>
+  </section>
+
+  <section class="card">
+    <h2>Tightening passes</h2>
+    <table><thead><tr><th>Pass</th><th>Pattern</th><th>Torque</th></tr></thead><tbody id="passes"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Star (cross) pattern</h2>
+    <div style="display:flex;justify-content:center"><svg id="flangeSvg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="Bolt tightening order"></svg></div>
+    <p class="note">Number the bolts clockwise from any bolt. Tighten in this order:</p>
+    <p class="seqlist" id="seq"></p>
+  </section>
+
+  <section class="card note">
+    <p style="margin-top:0"><strong>Method.</strong> T = K × F × d. F is the target bolt stress × tensile stress area. Flange bolting is from EN 1092-1, and the star sequence follows ASME PCC-1.</p>
+    <p>The PN number is the maximum pressure in bar at 20 °C. On steam, the allowed pressure drops as temperature rises, so check the EN 1092-1 pressure/temperature table for your flange material.</p>
+    <p style="margin-bottom:0">These are starting values. The gasket maker’s data and your site bolting procedure always come first. Re-torque hot only if the gasket maker allows it.</p>
+  </section>
+</div>
+
+<div id="tab-tools" hidden>
+  <section class="card">
+    <div class="note" id="toolsFor"></div>
+    <h2 style="margin-top:6px">Hand torque wrench</h2>
+    <label for="wrenchMax">Wrench maximum (<span class="tUnit">Nm</span>)</label>
+    <input id="wrenchMax" type="number" min="1" step="1" inputmode="decimal">
+    <div class="kv" id="wrenchOut" style="margin-top:10px"></div>
+    <div id="wrenchWarn"></div>
+    <p class="note">ISO 6789 wrenches are only accurate from 20 % to 100 % of their scale. Check the calibration date before use.</p>
+  </section>
+
+  <section class="card">
+    <h2>Hydraulic torque wrench</h2>
+    <div class="grid2">
+      <div><label for="toolMaxT">Tool max torque (<span class="tUnit">Nm</span>)</label><input id="toolMaxT" type="number" min="1" step="1" inputmode="decimal"></div>
+      <div><label for="toolMaxP">Tool max pressure (<span class="pUnit">bar</span>)</label><input id="toolMaxP" type="number" min="1" step="1" inputmode="decimal"></div>
+    </div>
+    <div style="text-align:center;margin-top:12px"><div class="note">Pump setting for final pass</div><div class="big" id="pumpP">–</div><div class="note" id="toolPct"></div></div>
+    <table style="margin-top:8px"><thead><tr><th>Pass</th><th>Torque</th><th>Pump</th></tr></thead><tbody id="hydPasses"></tbody></table>
+    <div id="hydWarn"></div>
+    <p class="note">This assumes a linear tool chart (torque = pressure × tool constant). If the tool’s calibration chart differs, use the chart.</p>
+  </section>
+
+  <section class="card">
+    <h2>Joint record</h2>
+    <label for="jointId">Joint ID / tag</label><input id="jointId" type="text" autocomplete="off">
+    <div class="grid2">
+      <div><label for="toolId">Tool / wrench serial</label><input id="toolId" type="text" autocomplete="off"></div>
+      <div><label for="tech">Technician</label><input id="tech" type="text" autocomplete="off"></div>
+    </div>
+    <label class="check" style="border:0"><input type="checkbox" id="useHyd"><span>Tightened with hydraulic tool</span></label>
+    <pre id="recordTxt"></pre>
+    <button class="btn" id="copyRec">Copy record</button>
+  </section>
+</div>
+
+<div id="tab-guide" hidden>
+  <section class="card note">
+    <p style="margin:0">Field checklists built around the topics covered in <strong>ECITB MJI10</strong> (hand torque bolted connections) and <strong>MJI19</strong> (hydraulic torque bolted connections). They are a memory aid. They don’t replace the ECITB training, your MJI certificate, the permit to work or your site bolting procedure.</p>
+  </section>
+  <section class="card">
+    <h2>MJI10 · Hand torque <span class="progress" id="prog-mji10"></span></h2>
+    <div id="list-mji10"></div>
+  </section>
+  <section class="card">
+    <h2>MJI19 · Hydraulic torque <span class="progress" id="prog-mji19"></span></h2>
+    <div id="list-mji19"></div>
+  </section>
+  <section class="card">
+    <button class="btn ghost" id="resetChecks">Clear all ticks</button>
+  </section>
+</div>
+
+<div id="tab-learn" hidden>
+  <div id="learnList">
+    <section class="card note"><p style="margin:0">Practical notes on the subject areas of ECITB Mechanical Joint Integrity training (MJI10, MJI18, MJI19), applied to steam work. They are a memory aid, not ECITB course material, and don’t replace training or site procedures.</p></section>
+    <div id="topicCards"></div>
+  </div>
+  <div id="learnTopic" hidden>
+    <button class="btn ghost" id="learnBack" style="margin-top:12px">← All topics</button>
+    <div id="topicBody"></div>
+  </div>
+</div>
+</main>
+
+<script src="calc.js"></script>
+<script src="learn.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var C = FT.CONV;
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem('ft.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem('ft.' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  var state = {
+    units: store.get('units', 'metric'),
+    pn: store.get('pn', 16),
+    dn: store.get('dn', 100),
+    gasket: store.get('gasket', 'cnaf'),
+    material: store.get('material', '8.8'),
+    lube: store.get('lube', 'copper'),
+    frac: null, k: null
+  };
+
+  function fmt(n, dp) { return n.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
+  function torqueStr(nm) { return state.units === 'metric' ? fmt(nm, 0) + ' Nm' : fmt(nm * C.NM_TO_FTLB, 0) + ' ft·lbf'; }
+  function forceStr(n) { return state.units === 'metric' ? fmt(n / 1000, 1) + ' kN' : fmt(n * C.N_TO_LBF, 0) + ' lbf'; }
+  function stressStr(mpa) { return state.units === 'metric' ? fmt(mpa, 0) + ' MPa' : fmt(mpa * C.MPA_TO_PSI / 1000, 1) + ' ksi'; }
+  function lenStr(mm) { return state.units === 'metric' ? fmt(mm, 0) + ' mm' : fmt(mm * C.MM_TO_IN, 2) + ' in'; }
+  function pressStr(bar) { return state.units === 'metric' ? fmt(bar, 0) + ' bar' : fmt(bar * C.BAR_TO_PSI, 0) + ' psi'; }
+
+  function fillSelect(el, obj, val) {
+    el.innerHTML = '';
+    Object.keys(obj).forEach(function (key) {
+      var o = document.createElement('option'); o.value = key; o.textContent = obj[key].name; el.appendChild(o);
+    });
+    el.value = val;
+  }
+
+  function buildPN() {
+    var wrap = $('pnChips'); wrap.innerHTML = '';
+    Object.keys(FT.FLANGES).map(Number).forEach(function (pn) {
+      var b = document.createElement('button');
+      b.textContent = 'PN' + pn; b.setAttribute('aria-pressed', String(pn === state.pn));
+      b.onclick = function () { state.pn = pn; store.set('pn', pn); buildPN(); buildDN(); render(); };
+      wrap.appendChild(b);
+    });
+  }
+
+  function buildDN() {
+    var el = $('dn'); el.innerHTML = '';
+    var sizes = FT.sizesFor(state.pn);
+    if (sizes.indexOf(state.dn) < 0) state.dn = sizes[0];
+    sizes.forEach(function (dn) {
+      var o = document.createElement('option'); o.value = dn;
+      o.textContent = state.units === 'metric' ? 'DN' + dn + '  (' + FT.NPS[dn] + ')' : FT.NPS[dn] + '  (DN' + dn + ')';
+      el.appendChild(o);
+    });
+    el.value = state.dn;
+  }
+
+  function drawFlange(count, seq) {
+    var svg = $('flangeSvg'), cx = 120, cy = 120, r = 88, html = '';
+    html += '<circle cx="120" cy="120" r="112" fill="none" stroke="var(--line)" stroke-width="2"/>';
+    html += '<circle cx="120" cy="120" r="46" fill="none" stroke="var(--line)" stroke-width="2"/>';
+    var order = {};
+    (seq || []).forEach(function (pos, i) { order[pos] = i + 1; });
+    for (var i = 0; i < count; i++) {
+      var a = -Math.PI / 2 + (2 * Math.PI * i) / count;
+      var x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+      var first = order[i + 1] === 1;
+      html += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="' + (first ? 'var(--accent)' : 'var(--bg)') + '" stroke="var(--accent)" stroke-width="1.5"/>';
+      html += '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle" fill="' + (first ? 'var(--accent-ink)' : 'var(--text)') + '">' + (i + 1) + '</text>';
+    }
+    svg.innerHTML = html;
+  }
+
+  function render() {
+    $('frac').value = state.frac !== null ? Math.round(state.frac * 100) : Math.round(FT.GASKETS[state.gasket].frac * 100);
+    $('kval').value = (state.k !== null ? state.k : FT.LUBES[state.lube].k).toFixed(2);
+    var r;
+    try {
+      r = FT.calculate({ pn: state.pn, dn: state.dn, material: state.material, gasket: state.gasket, lube: state.lube,
+        frac: state.frac !== null ? state.frac : undefined, k: state.k !== null ? state.k : undefined });
+    } catch (e) {
+      $('torque').textContent = '–'; $('torqueAlt').textContent = '';
+      $('warnings').innerHTML = '<p class="warn err">' + e.message + '</p>';
+      lastResult = null; renderTools();
+      return;
+    }
+    lastResult = r;
+    var metric = state.units === 'metric';
+    $('heroLabel').textContent = 'Final torque per bolt · DN' + r.dn + ' PN' + r.pn;
+    $('torque').textContent = metric ? fmt(r.torque, 0) : fmt(r.torque * C.NM_TO_FTLB, 0);
+    $('torqueUnit').textContent = metric ? 'Nm' : 'ft·lbf';
+    $('torqueAlt').textContent = metric ? '≈ ' + fmt(r.torque * C.NM_TO_FTLB, 0) + ' ft·lbf' : '≈ ' + fmt(r.torque, 0) + ' Nm';
+    $('warnings').innerHTML = r.warnings.map(function (w) { return '<p class="warn">⚠ ' + w + '</p>'; }).join('');
+
+    var rows = [
+      ['Bolts', r.count + ' × ' + r.thread],
+      ['Spanner (across flats)', r.af + ' mm'],
+      ['Bolt circle (PCD)', lenStr(r.pcd)],
+      ['Rating at 20 °C', pressStr(r.maxPressureBar)],
+      ['Target bolt stress', stressStr(r.stress) + ' (' + fmt(r.frac * 100, 0) + '%)'],
+      ['Preload per bolt', forceStr(r.preload)],
+      ['Total bolt load', forceStr(r.totalLoad)],
+      ['Nut factor K', fmt(r.k, 2)]
+    ];
+    $('bolting').innerHTML = rows.map(function (kv) { return '<div>' + kv[0] + '</div><div>' + kv[1] + '</div>'; }).join('');
+
+    var p = r.passes;
+    $('passes').innerHTML =
+      '<tr><td>1 · 30%</td><td>Star</td><td>' + torqueStr(p[0].torque) + '</td></tr>' +
+      '<tr><td>2 · 60%</td><td>Star</td><td>' + torqueStr(p[1].torque) + '</td></tr>' +
+      '<tr><td>3 · 100%</td><td>Star</td><td>' + torqueStr(p[2].torque) + '</td></tr>' +
+      '<tr><td>4 · Check</td><td>Round, clockwise</td><td>' + torqueStr(p[2].torque) + '</td></tr>';
+
+    drawFlange(r.count, r.sequence);
+    $('seq').textContent = r.sequence ? r.sequence.join(' → ') : 'Use a cross pattern.';
+    renderTools();
+  }
+
+  // ---------- Tools tab: hand wrench, hydraulic wrench, joint record ----------
+  var lastResult = null;
+  var tools = {
+    wrenchMaxNm: store.get('wrenchMaxNm', 340),
+    toolMaxTNm: store.get('toolMaxTNm', 2000),
+    toolMaxPBar: store.get('toolMaxPBar', 700),
+    jointId: store.get('jointId', ''), toolId: store.get('toolId', ''), tech: store.get('tech', ''),
+    useHyd: store.get('useHyd', false)
+  };
+  var metricNow = function () { return state.units === 'metric'; };
+  function toDispT(nm) { return metricNow() ? Math.round(nm) : Math.round(nm * C.NM_TO_FTLB); }
+  function fromDispT(v) { return metricNow() ? v : v / C.NM_TO_FTLB; }
+  function toDispP(bar) { return metricNow() ? Math.round(bar) : Math.round(bar * C.BAR_TO_PSI); }
+  function fromDispP(v) { return metricNow() ? v : v / C.BAR_TO_PSI; }
+  function warnHtml(list) { return list.map(function (w) { return '<p class="warn">⚠ ' + w + '</p>'; }).join(''); }
+
+  function syncToolInputs() {
+    var tu = metricNow() ? 'Nm' : 'ft·lbf', pu = metricNow() ? 'bar' : 'psi';
+    Array.prototype.forEach.call(document.querySelectorAll('.tUnit'), function (el) { el.textContent = tu; });
+    Array.prototype.forEach.call(document.querySelectorAll('.pUnit'), function (el) { el.textContent = pu; });
+    $('wrenchMax').value = toDispT(tools.wrenchMaxNm);
+    $('toolMaxT').value = toDispT(tools.toolMaxTNm);
+    $('toolMaxP').value = toDispP(tools.toolMaxPBar);
+    $('jointId').value = tools.jointId; $('toolId').value = tools.toolId; $('tech').value = tools.tech;
+    $('useHyd').checked = tools.useHyd;
+  }
+
+  function renderTools() {
+    var r = lastResult;
+    if (!r) { $('toolsFor').textContent = 'Fix the Torque tab inputs first.'; return; }
+    $('toolsFor').textContent = 'For DN' + r.dn + ' PN' + r.pn + ' · final torque ' + torqueStr(r.torque);
+
+    try {
+      var w = FT.handWrench({ torqueNm: r.torque, wrenchMaxNm: tools.wrenchMaxNm });
+      $('wrenchOut').innerHTML = '<div>Final torque is</div><div>' + fmt(w.pct, 0) + '% of wrench</div>' +
+        '<div>Usable range</div><div>' + torqueStr(tools.wrenchMaxNm * 0.2) + ' – ' + torqueStr(tools.wrenchMaxNm) + '</div>';
+      $('wrenchWarn').innerHTML = w.ok ? '<p class="note" style="color:var(--ok)">✓ This wrench suits the job.</p>' : warnHtml(w.warnings);
+    } catch (e) { $('wrenchOut').innerHTML = ''; $('wrenchWarn').innerHTML = '<p class="warn err">' + e.message + '</p>'; }
+
+    var h = null;
+    try {
+      h = FT.hydraulic({ torqueNm: r.torque, toolMaxTorqueNm: tools.toolMaxTNm, toolMaxPressureBar: tools.toolMaxPBar });
+      $('pumpP').textContent = pressStr(h.pressureBar);
+      $('toolPct').textContent = fmt(h.pct, 0) + '% of tool capacity · ' + (metricNow() ? fmt(h.perBar, 2) + ' Nm/bar' : fmt(h.perBar * C.NM_TO_FTLB / C.BAR_TO_PSI, 3) + ' ft·lbf/psi');
+      $('hydPasses').innerHTML = h.passes.map(function (p, i) {
+        return '<tr><td>' + (i + 1) + ' · ' + p.pct + '%</td><td>' + torqueStr(p.torque) + '</td><td>' + pressStr(p.pressureBar) + '</td></tr>';
+      }).join('') + '<tr><td>4 · Check</td><td>' + torqueStr(r.torque) + '</td><td>' + pressStr(h.pressureBar) + '</td></tr>';
+      $('hydWarn').innerHTML = warnHtml(h.warnings);
+    } catch (e) { $('pumpP').textContent = '–'; $('toolPct').textContent = ''; $('hydPasses').innerHTML = ''; $('hydWarn').innerHTML = '<p class="warn err">' + e.message + '</p>'; }
+
+    $('recordTxt').textContent = FT.record(r, {
+      jointId: tools.jointId, tech: tools.tech, toolId: tools.toolId,
+      wrenchId: tools.useHyd ? '' : tools.toolId,
+      hydraulic: tools.useHyd && h ? h : null,
+      material: state.material, gasket: state.gasket, lube: state.lube
+    });
+  }
+
+  function bindNum(id, key, conv) {
+    $(id).oninput = function (e) {
+      var v = parseFloat(e.target.value);
+      if (!isNaN(v) && v > 0) { tools[key] = conv(v); store.set(key, tools[key]); renderTools(); }
+    };
+  }
+  bindNum('wrenchMax', 'wrenchMaxNm', fromDispT);
+  bindNum('toolMaxT', 'toolMaxTNm', fromDispT);
+  bindNum('toolMaxP', 'toolMaxPBar', fromDispP);
+  ['jointId', 'toolId', 'tech'].forEach(function (id) {
+    $(id).oninput = function (e) { tools[id] = e.target.value.slice(0, 60); store.set(id, tools[id]); renderTools(); };
+  });
+  $('useHyd').onchange = function (e) { tools.useHyd = e.target.checked; store.set('useHyd', tools.useHyd); renderTools(); };
+
+  $('copyRec').onclick = function () {
+    var txt = $('recordTxt').textContent, btn = $('copyRec');
+    var done = function () { btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = 'Copy record'; }, 1500); };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { btn.textContent = 'Select the text to copy'; }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+    else fallback();
+  };
+
+  // ---------- MJI guide tab ----------
+  var GUIDE = {
+    mji10: [
+      ['Before you start', [
+        'Permit to work issued and the isolation proven: line depressurised, drained, vented and cool to the touch.',
+        'Lock-out / tag-out applied and checked with the permit holder.',
+        'Joint identified and tagged. Correct gasket, studs and nuts for the PN rating are on hand.',
+        'Pipe supported either side so it cannot drop or spring apart when the bolts come out.',
+        'Torque wrench is within its calibration date and has the right range (Tools tab).'
+      ]],
+      ['Breaking the joint', [
+        'Slacken the bolts on the far side first so any trapped pressure or liquid vents away from you.',
+        'Ease the nuts off a little at a time in a star pattern. Don’t fully remove bolts one by one on a loaded joint.',
+        'Open the faces with flange spreaders, never with a chisel or screwdriver between the faces.',
+        'Scrap the old gasket. Gaskets are never reused.'
+      ]],
+      ['Inspect', [
+        'Flange faces clean, with no radial scores, pitting or corrosion where the gasket sits (Learn → Flange faces).',
+        'Studs and nuts: correct grade markings, clean and undamaged threads, and nuts run the full length by hand.',
+        'New gasket: right type, size, PN rating and material, undamaged and clean.'
+      ]],
+      ['Assemble', [
+        'Alignment checked before fitting the gasket (Learn → Flange faces & alignment).',
+        'Lubricant on the stud threads and nut faces, the same one the torque was worked out for.',
+        'Gasket centred, with no grease or tape on it unless the gasket maker allows it.',
+        'Nuts run down hand tight, with equal stud protrusion both sides and at least one full thread past each nut.',
+        'Tightened in the passes and star order from the Torque tab, then a final check round at 100 %.'
+      ]],
+      ['Finish', [
+        'Joint record completed (Tools tab) and joint tag fitted.',
+        'Leak or service test done as the site procedure says. Never tighten a joint under pressure unless the procedure allows it.'
+      ]]
+    ],
+    mji19: [
+      ['Set up', [
+        'Tool, pump and hoses inspected: no damaged hoses, and couplings fully home (pull-test each one).',
+        'Correct hexagon or socket for the nut, and the reaction arm or foot suits the joint.',
+        'Pump pressure set before the tool goes on the nut, using the value from the Tools tab.',
+        'Tool calibration certificate in date. Use the tool’s own chart if it is not linear.'
+      ]],
+      ['Positioning', [
+        'Reaction arm braced on a solid point, usually the next nut or the flange, never on a pipe, valve body or hose.',
+        'Hands and fingers kept out of the gap between the reaction arm and the reaction point.',
+        'Hose untwisted, not kinked and clear of pinch points as the tool moves.',
+        'One person controls the pump. Signals agreed, and everyone stands clear of the line of reaction.'
+      ]],
+      ['Tightening', [
+        'Same star order and passes as hand torque. Cycle the tool until the nut stops turning at the set pressure.',
+        'Final check round the flange at 100 %.',
+        'If the tool slips or the reaction arm moves: stop, release the pressure and reposition before carrying on.'
+      ]],
+      ['After', [
+        'Pressure released before uncoupling hoses, and dust caps fitted.',
+        'Tool serial number and pump pressure written on the joint record.'
+      ]]
+    ]
+  };
+
+  var ticks = store.get('ticks', {});
+  function renderGuide() {
+    Object.keys(GUIDE).forEach(function (key) {
+      var html = '', total = 0, done = 0;
+      GUIDE[key].forEach(function (group, gi) {
+        html += '<h3>' + group[0] + '</h3>';
+        group[1].forEach(function (item, ii) {
+          var id = key + '.' + gi + '.' + ii, on = !!ticks[id];
+          total++; if (on) done++;
+          html += '<label class="check' + (on ? ' done' : '') + '"><input type="checkbox" data-id="' + id + '"' + (on ? ' checked' : '') + '><span>' + item + '</span></label>';
+        });
+      });
+      $('list-' + key).innerHTML = html;
+      $('prog-' + key).textContent = '· ' + done + '/' + total;
+    });
+  }
+  document.getElementById('tab-guide').addEventListener('change', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-id');
+    if (!id) return;
+    ticks[id] = e.target.checked; store.set('ticks', ticks); renderGuide();
+  });
+  $('resetChecks').onclick = function () { ticks = {}; store.set('ticks', ticks); renderGuide(); };
+
+  // ---------- Learn tab ----------
+  function esc(t) { return String(t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  function rowsHtml(rows) { return rows.map(function (a) { return '<div class="row"><span>' + esc(a[0]) + '</span><b>' + esc(a[1]) + '</b></div>'; }).join(''); }
+
+  function widgetHtml(name) {
+    if (name === 'alignment') return rowsHtml(FT.ALIGNMENT);
+    if (name === 'bolts') {
+      return '<table><thead><tr><th>Size</th><th>Pitch</th><th>Spanner</th><th>Stress area</th></tr></thead><tbody>' +
+        Object.keys(FT.BOLTS).map(function (t) {
+          var b = FT.BOLTS[t];
+          var area = metricNow() ? fmt(b.As, 0) + ' mm²' : fmt(b.As / 645.16, 3) + ' in²';
+          return '<tr><td>' + t + '</td><td>' + FT.PITCH[t] + ' mm</td><td>' + b.af + '</td><td>' + area + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    if (name === 'steam') {
+      return '<div class="grid2"><div><label for="stP">Pressure (' + (metricNow() ? 'bar g' : 'psi g') + ')</label>' +
+        '<input id="stP" type="number" min="0" step="0.5" inputmode="decimal" value="' + (metricNow() ? 10 : 145) + '"></div>' +
+        '<div style="text-align:center"><div class="note" style="margin-top:12px">Saturation temp.</div><div class="big" id="stT">–</div></div></div>' +
+        '<table style="margin-top:10px"><thead><tr><th>Pressure</th><th>Sat. temp</th></tr></thead><tbody>' +
+        [0, 1, 2, 3, 5, 7, 10, 12, 16, 20, 25].map(function (bar) {
+          return '<tr><td>' + pressStr(bar) + ' g</td><td>' + tempStr(FT.steamSatTemp({ bar: bar, gauge: true })) + '</td></tr>';
+        }).join('') + '</tbody></table><p class="note">IAPWS-IF97 steam tables, gauge pressure at sea level.</p>';
+    }
+    return '';
+  }
+  function tempStr(c) { return metricNow() ? fmt(c, 1) + ' °C' : fmt(c * 9 / 5 + 32, 0) + ' °F'; }
+
+  function renderTopicList() {
+    $('topicCards').innerHTML = LEARN.TOPICS.map(function (t) {
+      return '<button class="topic" data-topic="' + t.id + '"><small>' + esc(t.tag) + '</small><b>' + esc(t.title) + '</b><span>' + esc(t.intro) + '</span></button>';
+    }).join('');
+  }
+  var openTopicId = null;
+  function openTopic(id) {
+    var t = LEARN.TOPICS.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    openTopicId = id;
+    var html = '<section class="card"><small style="color:var(--accent);font-weight:600;text-transform:uppercase;font-size:12px">' + esc(t.tag) + '</small><h2 style="font-size:20px;margin:4px 0 6px">' + esc(t.title) + '</h2><p class="note" style="margin:0">' + esc(t.intro) + '</p></section>';
+    var card = '';
+    t.blocks.forEach(function (b) {
+      if (b.note) { card += '<p class="note">' + esc(b.note) + '</p>'; return; }
+      if (b.h) card += '<h3>' + esc(b.h) + '</h3>';
+      if (b.items) card += '<ul class="pts">' + b.items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>';
+      if (b.table) card += rowsHtml(b.table);
+      if (b.widget) card += widgetHtml(b.widget);
+    });
+    $('topicBody').innerHTML = html + '<section class="card">' + card + '</section>';
+    $('learnList').hidden = true; $('learnTopic').hidden = false;
+    var stP = $('stP');
+    if (stP) {
+      var upd = function () {
+        var v = parseFloat(stP.value);
+        try { $('stT').textContent = isNaN(v) ? '–' : tempStr(FT.steamSatTemp({ bar: metricNow() ? v : v / C.BAR_TO_PSI, gauge: true })); }
+        catch (e) { $('stT').textContent = '–'; }
+      };
+      stP.oninput = upd; upd();
+    }
+    window.scrollTo(0, 0);
+  }
+  function closeTopic() { openTopicId = null; $('learnList').hidden = false; $('learnTopic').hidden = true; window.scrollTo(0, 0); }
+  $('topicCards').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-topic]');
+    if (btn) openTopic(btn.getAttribute('data-topic'));
+  });
+  $('learnBack').onclick = closeTopic;
+
+  // Android back button: close a topic, then return to the Torque tab, then exit.
+  window.ftBack = function () {
+    if (openTopicId) { closeTopic(); return true; }
+    if (store.get('tab', 'torque') !== 'torque') { showTab('torque'); return true; }
+    return false;
+  };
+
+  // ---------- Tabs ----------
+  function showTab(name) {
+    ['torque', 'tools', 'guide', 'learn'].forEach(function (t) { $('tab-' + t).hidden = t !== name; });
+    Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'), function (b) {
+      b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === name));
+    });
+    store.set('tab', name);
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'), function (b) {
+    b.onclick = function () { showTab(b.getAttribute('data-tab')); };
+  });
+
+  function setUnits(u) {
+    state.units = u; store.set('units', u);
+    $('uMetric').setAttribute('aria-pressed', String(u === 'metric'));
+    $('uImperial').setAttribute('aria-pressed', String(u === 'imperial'));
+    syncToolInputs();
+    buildDN(); render();
+    if (openTopicId) openTopic(openTopicId);
+  }
+
+  $('uMetric').onclick = function () { setUnits('metric'); };
+  $('uImperial').onclick = function () { setUnits('imperial'); };
+  $('dn').onchange = function (e) { state.dn = Number(e.target.value); store.set('dn', state.dn); render(); };
+  $('gasket').onchange = function (e) { state.gasket = e.target.value; state.frac = null; store.set('gasket', state.gasket); render(); };
+  $('material').onchange = function (e) { state.material = e.target.value; store.set('material', state.material); render(); };
+  $('lube').onchange = function (e) { state.lube = e.target.value; state.k = null; store.set('lube', state.lube); render(); };
+  $('frac').oninput = function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) { state.frac = v / 100; renderKeepInputs(); } };
+  $('kval').oninput = function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) { state.k = v; renderKeepInputs(); } };
+
+  // Re-render results without overwriting the field the user is typing in
+  function renderKeepInputs() {
+    var f = $('frac').value, k = $('kval').value;
+    render();
+    $('frac').value = f; $('kval').value = k;
+  }
+
+  fillSelect($('gasket'), FT.GASKETS, state.gasket);
+  fillSelect($('material'), FT.MATERIALS, state.material);
+  fillSelect($('lube'), FT.LUBES, state.lube);
+  buildPN();
+  renderGuide();
+  renderTopicList();
+  setUnits(state.units);
+  showTab(store.get('tab', 'torque'));
+})();
+</script>
+</body>
+</html>
