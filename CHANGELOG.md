@@ -1,6 +1,10 @@
 # Changelog
 
 ## [1.1.0] - 2026-12-11
+### Added (gasket makers)
+- "Torque from" choice on the Torque tab: the BS EN 1591-1 calculation, the Gore chart (UPG Style 800 / GR sheet, EN raised face steel, Dec 2017), the KLINGER chart (minimum torque, EN/DIN flanges, KLINGER Finland 2020), or any other maker's chart value typed in.
+- A maker's torque drives the passes, the tool settings and the joint record. The app works back to the bolt load it gives with your lubricant, warns above 90 % of yield, and shows the calculated value for comparison.
+- Notes when the chart's friction or gasket type differs from what is selected, and when a chart has no value for that flange.
 ### Changed
 - Flange torque now uses the BS EN 1591-1 torque-wrench formula with a friction coefficient μ per lubricant, in place of the short-form nut factor K. The equivalent K is still shown. Typical change from 1.0.0: within about ±10 %.
 - Advanced override is now friction μ (0.04–0.30) instead of K.

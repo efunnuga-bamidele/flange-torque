@@ -157,6 +157,73 @@
 
   var PASSES = [0.30, 0.60, 1.00];
 
+  // Gasket makers' published torque tables for EN 1092-1 raised-face steel flanges (Nm per bolt).
+  // Values copied as printed; a missing entry means the table gives no value for that size.
+  function byDn(rows) {        // rows: { dn: { pn: Nm } } with shared values spread across PNs
+    return rows;
+  }
+  var MAKER_TABLES = {
+    gore: {
+      name: 'Gore UPG Style 800 / GR sheet',
+      maker: 'W. L. Gore & Associates',
+      source: 'Gore torque table: EN raised face steel flange, ring gasket (UPG Style 800 / GR Sheet), Dec 2017',
+      mu: 0.12,
+      gaskets: ['ptfe'],
+      notes: ['Well-lubricated bolts, grade 24CrMo5 (B7 equivalent) or better', 'Friction μ 0.12 (nut factor K 0.15)',
+        'EN 1514-1 IBC gaskets, any thickness', 'Calculated for 40 bar maximum, generally 70 % of bolt yield', 'Installation to ASME PCC-1'],
+      table: byDn((function () {
+        var cols = [6, 10, 16, 25, 40], raw = {
+          15: [25, 50, 50, 50, 50], 20: [25, 50, 50, 50, 50], 25: [25, 50, 50, 50, 50],
+          32: [50, 120, 120, 120, 120], 40: [50, 120, 120, 120, 120], 50: [50, 120, 120, 120, 120],
+          65: [65, 120, 120, 120, 120], 80: [120, 120, 120, 120, 120], 100: [120, 120, 120, 250, 250],
+          125: [120, 120, 120, 430, 430], 150: [120, 250, 250, 430, 430], 200: [120, 250, 250, 430, 600],
+          250: [120, 250, 430, 600, 800], 300: [250, 250, 430, 600, 800], 350: [250, 250, 430, 800, 1100],
+          400: [250, 430, 600, 1100, 1500], 450: [250, 430, 600, 1100, 1500], 500: [250, 430, 800, 1100, 1800],
+          600: [430, 600, 1100, 1500, 2900]
+        }, out = {};
+        Object.keys(raw).forEach(function (dn) { out[dn] = {}; cols.forEach(function (pn, i) { out[dn][pn] = raw[dn][i]; }); });
+        return out;
+      })())
+    },
+    klinger: {
+      name: 'KLINGER flange gaskets (minimum)',
+      maker: 'KLINGER',
+      source: 'KLINGER Finland installation instructions (2020), minimum tightening torque, EN/DIN flanges',
+      mu: 0.12,
+      minimum: true,
+      gaskets: ['cnaf', 'graphite', 'ptfe'],
+      notes: ['Minimum torque, lubricated bolts, friction μ 0.12', 'Dry bolts (steel flange, 8.8 bolts only): × 1.5',
+        '30 % / 60 % / 100 % cross pattern, then 100 % round until the nuts stop', 'Optional re-tighten within one day',
+        'Blank where the table gives no value'],
+      table: (function () {
+        var t = {}, all = function (v) { return { 10: v, 16: v, 25: v, 40: v }; };
+        [15, 20, 25].forEach(function (d) { t[d] = all(52); });
+        [32, 40].forEach(function (d) { t[d] = all(101); });
+        [50, 65, 80].forEach(function (d) { t[d] = all(120); });
+        t[100] = { 10: 120, 16: 120, 25: 235, 40: 235 };
+        t[125] = { 10: 141, 16: 141, 25: 404, 40: 404 };
+        t[150] = { 10: 235, 16: 235, 25: 404, 40: 404 };
+        t[200] = { 10: 235, 16: 235, 25: 404, 40: 587 };
+        t[250] = { 16: 404, 25: 587, 40: 801 };
+        t[300] = { 16: 404, 25: 801, 40: 1078 };
+        t[350] = { 16: 404, 25: 801, 40: 1078 };
+        t[400] = { 10: 404, 16: 587, 25: 1078 };
+        t[450] = { 10: 404, 16: 587, 25: 1078 };
+        t[500] = { 10: 404, 16: 808, 25: 1078 };
+        t[600] = { 10: 587, 16: 1078 };
+        return t;
+      })()
+    }
+  };
+
+  /** Gasket maker's tabulated torque for a flange, or null if the table has no value. */
+  function makerTorque(maker, pn, dn) {
+    var m = MAKER_TABLES[maker];
+    if (!m) throw new Error('Unknown gasket maker table');
+    var row = m.table[dn];
+    return row && typeof row[pn] === 'number' ? row[pn] : null;
+  }
+
   var CONV = { NM_TO_FTLB: 0.7375621, N_TO_LBF: 0.2248089, MPA_TO_PSI: 145.0377, BAR_TO_PSI: 14.50377, MM_TO_IN: 1 / 25.4 };
 
   function sizesFor(pn) {
@@ -166,7 +233,9 @@
   }
 
   /**
-   * opts: { pn, dn, material, gasket, lube, frac (optional override 0..1), mu (optional override) }
+   * opts: { pn, dn, material, gasket, lube, frac (optional override 0..1), mu (optional override),
+   *         torqueNm (optional: a gasket maker's torque to use instead of the calculation),
+   *         torqueSource (label for that torque) }
    * Returns all results in SI (N, Nm, MPa, mm) plus warnings.
    */
   function calculate(opts) {
@@ -177,25 +246,42 @@
     var lube = LUBES[opts.lube];
     if (!mat || !gas || !lube) throw new Error('Unknown material, gasket or lubricant');
 
+    var given = typeof opts.torqueNm === 'number';
     var frac = typeof opts.frac === 'number' ? opts.frac : gas.frac;
     var mu = typeof opts.mu === 'number' ? opts.mu : lube.mu;
-    if (!(frac > 0 && frac <= 0.9)) throw new Error('Target bolt stress must be 1–90 % of yield');
+    if (!given && !(frac > 0 && frac <= 0.9)) throw new Error('Target bolt stress must be 1–90 % of yield');
     if (!(mu >= 0.04 && mu <= 0.30)) throw new Error('Friction μ must be between 0.04 and 0.30');
+    if (given && !(opts.torqueNm > 0 && opts.torqueNm < 20000)) throw new Error('Enter the gasket maker’s torque in Nm');
 
     var bolt = BOLTS[row[1]];
     var count = row[0];
-    var stress = frac * mat.yield;                 // MPa
-    var preload = stress * bolt.As;                // N per bolt
     var dn = (bolt.s + FLANGE_HOLE[row[1]]) / 2;   // mean nut-face diameter, mm
-    var torque = torqueFor(preload, bolt, mu, dn); // Nm, EN 1591-1
+    var stress, preload, torque;
+    if (given) {
+      // Maker's torque: work back to the bolt load it gives with the lubricant actually used
+      torque = opts.torqueNm;
+      preload = torque / torqueFor(1, bolt, mu, dn);
+      stress = preload / bolt.As;
+      frac = stress / mat.yield;
+    } else {
+      stress = frac * mat.yield;                   // MPa
+      preload = stress * bolt.As;                  // N per bolt
+      torque = torqueFor(preload, bolt, mu, dn);   // Nm, EN 1591-1
+    }
     var k = torque * 1000 / (preload * bolt.d);    // equivalent nut factor, for reference
     var warnings = [];
+    if (given && frac > 0.9) {
+      warnings.push('This torque loads ' + mat.name + ' bolts to ' + Math.round(frac * 100) +
+        ' % of yield with this lubricant. Use stronger bolts or ask the gasket maker.');
+    } else if (given && frac < 0.15) {
+      warnings.push('This torque gives a low bolt load (' + Math.round(frac * 100) + ' % of yield). Check it is the right row of the chart.');
+    }
 
     if (gas.hard && (opts.material === '5.6' || opts.material === 'A2-70')) {
       warnings.push('Low-strength bolts may not seat a ' + gas.name.toLowerCase() +
         ' gasket. Check the gasket maker’s minimum bolt load.');
     }
-    if (frac > 0.7) {
+    if (!given && frac > 0.7) {
       warnings.push('Target above 70 % of yield risks bolt yielding and gasket crush.');
     }
     if (opts.dn === 65 && (opts.pn === 10 || opts.pn === 16 || opts.pn === 25 || opts.pn === 40)) {
@@ -206,6 +292,8 @@
       pn: opts.pn, dn: opts.dn, nps: NPS[opts.dn],
       count: count, thread: row[1], pcd: row[2], af: bolt.af, As: bolt.As, d: bolt.d,
       yield: mat.yield, frac: frac, mu: mu, k: k,
+      source: given ? (opts.torqueSource || 'Gasket maker’s torque') : 'BS EN 1591-1 calculation',
+      fromMaker: given,
       stress: stress, preload: preload, totalLoad: preload * count, torque: torque,
       passes: PASSES.map(function (p) { return { pct: p * 100, torque: torque * p }; }),
       sequence: SEQUENCES[count] || null,
@@ -259,7 +347,7 @@
       'Bolting: ' + r.count + ' × ' + r.thread + ', ' + MATERIALS[extra.material].name,
       'Gasket: ' + GASKETS[extra.gasket].name,
       'Lubricant: ' + LUBES[extra.lube].name + ' (μ ' + r.mu.toFixed(2) + ')',
-      'Torque method: BS EN 1591-1',
+      'Torque source: ' + r.source,
       'Target bolt stress: ' + Math.round(r.stress) + ' MPa (' + Math.round(r.frac * 100) + '% of yield)',
       'Final torque: ' + Math.round(r.torque) + ' Nm (' + Math.round(r.torque * CONV.NM_TO_FTLB) + ' ft·lbf)',
       'Passes: 30% / 60% / 100% star, then 100% check round'
@@ -324,7 +412,7 @@
 
   var api = {
     PITCH: PITCH, steamSatTemp: steamSatTemp, GRADES: GRADES, MU_CHOICES: MU_CHOICES,
-    FLANGE_HOLE: FLANGE_HOLE, boltTorque: boltTorque,
+    FLANGE_HOLE: FLANGE_HOLE, boltTorque: boltTorque, MAKER_TABLES: MAKER_TABLES, makerTorque: makerTorque,
     BOLTS: BOLTS, FLANGES: FLANGES, NPS: NPS, MATERIALS: MATERIALS, GASKETS: GASKETS,
     LUBES: LUBES, SEQUENCES: SEQUENCES, CONV: CONV, ALIGNMENT: ALIGNMENT,
     sizesFor: sizesFor, calculate: calculate, handWrench: handWrench, hydraulic: hydraulic, record: record

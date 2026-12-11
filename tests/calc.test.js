@@ -94,7 +94,7 @@ test('joint record contains the key fields', () => {
   const opts = { pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'copper' };
   const r = FT.calculate(opts);
   const txt = FT.record(r, Object.assign({ jointId: 'J-01', tech: 'Dele', date: '2026-12-10' }, opts));
-  for (const s of ['J-01', 'DN100', 'PN16', '8 × M16', '104 Nm', 'μ 0.12', 'BS EN 1591-1', 'Dele', '2026-12-10']) assert.ok(txt.includes(s), s);
+  for (const s of ['J-01', 'DN100', 'PN16', '8 × M16', '104 Nm', 'μ 0.12', 'BS EN 1591-1 calculation', 'Dele', '2026-12-10']) assert.ok(txt.includes(s), s);
 });
 
 test('saturated steam temperature (IAPWS-IF97 reference points)', () => {
@@ -143,4 +143,37 @@ test('VDI 2230 general bolt torque matches the published table values', () => {
 test('unit conversion factors', () => {
   near(100 * FT.CONV.NM_TO_FTLB, 73.76, 0.01);
   near(16 * FT.CONV.BAR_TO_PSI, 232.06, 0.01);
+});
+
+test('gasket maker tables: Gore and KLINGER values as printed', () => {
+  assert.equal(FT.makerTorque('gore', 40, 150), 430);     // M24, the value on the Gore chart
+  assert.equal(FT.makerTorque('gore', 16, 100), 120);
+  assert.equal(FT.makerTorque('gore', 40, 600), 2900);
+  assert.equal(FT.makerTorque('klinger', 40, 150), 404);
+  assert.equal(FT.makerTorque('klinger', 16, 100), 120);
+  assert.equal(FT.makerTorque('klinger', 10, 250), null);  // blank in the KLINGER table
+  assert.equal(FT.makerTorque('klinger', 6, 50), null);    // PN6 not covered
+  assert.throws(() => FT.makerTorque('acme', 16, 100));
+  // every table row uses DN and PN values the app knows
+  for (const m of Object.values(FT.MAKER_TABLES)) {
+    for (const [dn, row] of Object.entries(m.table)) for (const pn of Object.keys(row)) {
+      assert.ok(FT.FLANGES[pn] && FT.FLANGES[pn][dn], `${m.name} DN${dn} PN${pn}`);
+    }
+  }
+});
+
+test('maker torque drives passes and works back to bolt load', () => {
+  const r = FT.calculate({ pn: 40, dn: 150, material: 'B7', gasket: 'ptfe', lube: 'copper', torqueNm: 430, torqueSource: 'Gore' });
+  assert.equal(r.torque, 430);
+  assert.equal(r.fromMaker, true);
+  near(r.passes[0].torque, 129, 0.01);
+  // M24: 430 / (0.477 + 1.52677 + 1.86) mm × 1000 = 111 286 N → 315 MPa → 43.5 % of 724
+  near(r.preload, 111286, 5);
+  near(r.frac, 0.435, 0.001);
+  assert.deepEqual(r.warnings, []);
+  assert.ok(FT.record(r, { material: 'B7', gasket: 'ptfe', lube: 'copper' }).includes('Torque source: Gore'));
+  // the same torque on weak stainless bolts is flagged
+  const w = FT.calculate({ pn: 40, dn: 150, material: 'A2-70', gasket: 'ptfe', lube: 'moly', torqueNm: 600 });
+  assert.ok(w.warnings.some((x) => x.includes('of yield')));
+  assert.throws(() => FT.calculate({ pn: 40, dn: 150, material: 'B7', gasket: 'ptfe', lube: 'copper', torqueNm: 0 }));
 });

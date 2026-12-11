@@ -98,6 +98,15 @@
     <select id="dn"></select>
     <label for="gasket">Gasket type</label>
     <select id="gasket"></select>
+    <label for="msrc">Torque from</label>
+    <select id="msrc">
+      <option value="calc">Calculate (BS EN 1591-1)</option>
+      <option value="gore">Gore chart · UPG Style 800 / GR sheet</option>
+      <option value="klinger">KLINGER chart · flange gaskets (minimum)</option>
+      <option value="custom">Other gasket maker · type the chart value</option>
+    </select>
+    <div id="mCustom" hidden><label for="mNm">Gasket maker’s torque per bolt (<span class="tUnit">Nm</span>)</label><input id="mNm" type="number" min="1" step="1" inputmode="decimal"></div>
+    <div id="mNote" class="note" style="margin-top:6px"></div>
     <div class="grid2">
       <div><label for="material">Bolt material</label><select id="material"></select></div>
       <div><label for="lube">Lubricant</label><select id="lube"></select></div>
@@ -248,6 +257,7 @@
     material: store.get('material', '8.8'),
     lube: store.get('lube', 'copper'),
     frac: null, mu: null,
+    msrc: store.get('msrc', 'calc'), mNm: store.get('mNm', null),
     gb: store.get('gb', { size: 'M16', grade: '8.8', mu: 0.12, nut: 'iso' })
   };
 
@@ -307,10 +317,13 @@
   function render() {
     $('frac').value = state.frac !== null ? Math.round(state.frac * 100) : Math.round(FT.GASKETS[state.gasket].frac * 100);
     $('kval').value = (state.mu !== null ? state.mu : FT.LUBES[state.lube].mu).toFixed(2);
-    var r;
+    var r, base = { pn: state.pn, dn: state.dn, material: state.material, gasket: state.gasket, lube: state.lube,
+      frac: state.frac !== null ? state.frac : undefined, mu: state.mu !== null ? state.mu : undefined };
+    var maker = makerChoice();
     try {
-      r = FT.calculate({ pn: state.pn, dn: state.dn, material: state.material, gasket: state.gasket, lube: state.lube,
-        frac: state.frac !== null ? state.frac : undefined, mu: state.mu !== null ? state.mu : undefined });
+      var calcR = FT.calculate(base);
+      r = maker.nm ? FT.calculate(Object.assign({}, base, { torqueNm: maker.nm, torqueSource: maker.label })) : calcR;
+      r.calcTorque = calcR.torque;
     } catch (e) {
       $('torque').textContent = '–'; $('torqueAlt').textContent = '';
       $('warnings').innerHTML = '<p class="warn err">' + e.message + '</p>';
@@ -319,7 +332,7 @@
     }
     lastResult = r;
     var metric = state.units === 'metric';
-    $('heroLabel').textContent = 'Final torque per bolt · DN' + r.dn + ' PN' + r.pn;
+    $('heroLabel').textContent = 'Final torque per bolt · DN' + r.dn + ' PN' + r.pn + (r.fromMaker ? ' · from gasket maker' : '');
     $('torque').textContent = metric ? fmt(r.torque, 0) : fmt(r.torque * C.NM_TO_FTLB, 0);
     $('torqueUnit').textContent = metric ? 'Nm' : 'ft·lbf';
     $('torqueAlt').textContent = metric ? '≈ ' + fmt(r.torque * C.NM_TO_FTLB, 0) + ' ft·lbf' : '≈ ' + fmt(r.torque, 0) + ' Nm';
@@ -330,12 +343,13 @@
       ['Spanner (across flats)', r.af + ' mm'],
       ['Bolt circle (PCD)', lenStr(r.pcd)],
       ['Rating at 20 °C', pressStr(r.maxPressureBar)],
-      ['Target bolt stress', stressStr(r.stress) + ' (' + fmt(r.frac * 100, 0) + '%)'],
+      [r.fromMaker ? 'Bolt stress from this torque' : 'Target bolt stress', stressStr(r.stress) + ' (' + fmt(r.frac * 100, 0) + '%)'],
       ['Preload per bolt', forceStr(r.preload)],
       ['Total bolt load', forceStr(r.totalLoad)],
       ['Friction μ', fmt(r.mu, 2)],
-      ['Equivalent nut factor K', fmt(r.k, 3)]
-    ];
+      ['Equivalent nut factor K', fmt(r.k, 3)],
+      ['Torque source', r.fromMaker ? r.source : 'BS EN 1591-1']
+    ].concat(r.fromMaker ? [['BS EN 1591-1 calculation', torqueStr(r.calcTorque)]] : []);
     $('bolting').innerHTML = rows.map(function (kv) { return '<div>' + kv[0] + '</div><div>' + kv[1] + '</div>'; }).join('');
 
     var p = r.passes;
@@ -606,7 +620,7 @@
     $('uMetric').setAttribute('aria-pressed', String(u === 'metric'));
     $('uImperial').setAttribute('aria-pressed', String(u === 'imperial'));
     syncToolInputs();
-    buildDN(); render(); renderGb();
+    syncMakerInput(); buildDN(); render(); renderGb();
     if (openTopicId) openTopic(openTopicId);
   }
 
@@ -625,6 +639,41 @@
     render();
     $('frac').value = f; $('kval').value = k;
   }
+
+  // ---------- Gasket maker's torque ----------
+  // Returns { nm, label } when a maker's torque applies to this flange, otherwise { nm: null }.
+  function makerChoice() {
+    var src = state.msrc, note = '', out = { nm: null, label: '' };
+    $('mCustom').hidden = src !== 'custom';
+    if (src === 'custom') {
+      if (state.mNm > 0) { out.nm = state.mNm; out.label = 'Gasket maker’s chart (entered)'; }
+      note = 'Type the torque from the gasket maker’s chart for this flange. Make sure the chart’s lubricant matches yours.';
+    } else if (FT.MAKER_TABLES[src]) {
+      var m = FT.MAKER_TABLES[src], nm = FT.makerTorque(src, state.pn, state.dn);
+      if (nm) { out.nm = nm; out.label = m.name + ' chart'; }
+      note = (nm ? '<b>' + esc(m.name) + ':</b> ' + torqueStr(nm) + (m.minimum ? ' minimum' : '') + ' for DN' + state.dn + ' PN' + state.pn + '. '
+        : '<b class="err">' + esc(m.name) + ' gives no value for DN' + state.dn + ' PN' + state.pn + '. Showing the calculation instead.</b> ') +
+        esc(m.notes.join(' · ')) + '. <i>Source: ' + esc(m.source) + '.</i>';
+      if (m.gaskets && m.gaskets.indexOf(state.gasket) < 0) {
+        note += '<br><span class="warn">This chart is for ' + esc(m.maker) + ' gaskets, not ' + esc(FT.GASKETS[state.gasket].name.toLowerCase()) + '. Use the chart for the gasket you are fitting.</span>';
+      }
+      var lubeMu = state.mu !== null ? state.mu : FT.LUBES[state.lube].mu;
+      if (nm && Math.abs(lubeMu - m.mu) > 0.005) {
+        note += '<br><span class="warn">The chart assumes μ ' + m.mu.toFixed(2) + '. With your lubricant (μ ' + lubeMu.toFixed(2) + ') the same torque gives a ' + (lubeMu > m.mu ? 'lower' : 'higher') + ' bolt load, shown below.</span>';
+      }
+    }
+    $('mNote').innerHTML = note;
+    return out;
+  }
+  $('msrc').value = state.msrc;
+  $('msrc').onchange = function (e) { state.msrc = e.target.value; store.set('msrc', state.msrc); render(); };
+  $('mNm').oninput = function (e) {
+    var v = parseFloat(e.target.value);
+    state.mNm = isNaN(v) ? null : (state.units === 'metric' ? v : v / C.NM_TO_FTLB);
+    store.set('mNm', state.mNm);
+    var keep = e.target.value; render(); $('mNm').value = keep;
+  };
+  function syncMakerInput() { $('mNm').value = state.mNm ? Math.round(state.units === 'metric' ? state.mNm : state.mNm * C.NM_TO_FTLB) : ''; }
 
   // ---------- General bolt torque (VDI 2230) ----------
   function renderGb() {
