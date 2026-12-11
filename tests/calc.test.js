@@ -9,24 +9,29 @@ test('hand calc: DN100 PN16, 8.8, fibre gasket, copper anti-seize', () => {
   const r = FT.calculate({ pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'copper' });
   assert.equal(r.count, 8);
   assert.equal(r.thread, 'M16');
-  // F = 0.40 × 640 × 157 = 40 192 N ; T = 0.15 × 40 192 × 0.016 = 96.46 Nm
+  // F = 0.40 × 640 × 157 = 40 192 N
+  // EN 1591-1: T = F(0.159P + 0.577 μ d2 + 0.5 μ dn), M16: P 2, d2 14.701, dn (24+18)/2 = 21, μ 0.12
+  //   = 40 192 × (0.318 + 1.0179 + 1.26) / 1000 = 104.33 Nm
   near(r.preload, 40192, 1);
-  near(r.torque, 96.46, 0.05);
-  near(r.passes[0].torque, 28.94, 0.05);
+  near(r.torque, 104.33, 0.05);
+  near(r.passes[0].torque, 31.30, 0.05);
+  near(r.k, 0.162, 0.001);
 });
 
 test('hand calc: DN150 PN40, B7, spiral wound, moly', () => {
   const r = FT.calculate({ pn: 40, dn: 150, material: 'B7', gasket: 'spiral', lube: 'moly' });
   assert.equal(r.thread, 'M24');
-  // F = 0.50 × 724 × 353 = 127 786 N ; T = 0.12 × 127 786 × 0.024 = 368.0 Nm
-  near(r.torque, 368.02, 0.05);
+  // F = 0.50 × 724 × 353 = 127 786 N ; M24: P 3, d2 22.051, dn (36+26)/2 = 31, μ 0.08
+  //   T = 127 786 × (0.477 + 1.01788 + 1.24) / 1000 = 349.48 Nm
+  near(r.torque, 349.48, 0.05);
   assert.deepEqual(r.warnings, []);
 });
 
-test('overrides for target stress and K are applied', () => {
-  const r = FT.calculate({ pn: 16, dn: 50, material: '8.8', gasket: 'cnaf', lube: 'dry', frac: 0.5, k: 0.2 });
-  // 0.5 × 640 × 157 × 0.2 × 0.016 = 160.77 Nm
-  near(r.torque, 160.77, 0.05);
+test('overrides for target stress and friction are applied', () => {
+  const r = FT.calculate({ pn: 16, dn: 50, material: '8.8', gasket: 'cnaf', lube: 'dry', frac: 0.5, mu: 0.2 });
+  // F = 50 240 N ; T = 50 240 × (0.318 + 1.69649 + 2.1) / 1000 = 206.71 Nm
+  near(r.torque, 206.71, 0.05);
+  assert.equal(r.mu, 0.2);
 });
 
 test('warnings: weak bolts on hard gasket, high target, DN65', () => {
@@ -38,7 +43,7 @@ test('warnings: weak bolts on hard gasket, high target, DN65', () => {
 test('rejects unknown sizes and out-of-range inputs', () => {
   assert.throws(() => FT.calculate({ pn: 16, dn: 90, material: '8.8', gasket: 'cnaf', lube: 'oil' }));
   assert.throws(() => FT.calculate({ pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'oil', frac: 0.95 }));
-  assert.throws(() => FT.calculate({ pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'oil', k: 0.5 }));
+  assert.throws(() => FT.calculate({ pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'oil', mu: 0.5 }));
 });
 
 test('EN 1092-1 data integrity', () => {
@@ -89,7 +94,7 @@ test('joint record contains the key fields', () => {
   const opts = { pn: 16, dn: 100, material: '8.8', gasket: 'cnaf', lube: 'copper' };
   const r = FT.calculate(opts);
   const txt = FT.record(r, Object.assign({ jointId: 'J-01', tech: 'Dele', date: '2026-12-10' }, opts));
-  for (const s of ['J-01', 'DN100', 'PN16', '8 × M16', '96 Nm', 'Dele', '2026-12-10']) assert.ok(txt.includes(s), s);
+  for (const s of ['J-01', 'DN100', 'PN16', '8 × M16', '104 Nm', 'μ 0.12', 'BS EN 1591-1', 'Dele', '2026-12-10']) assert.ok(txt.includes(s), s);
 });
 
 test('saturated steam temperature (IAPWS-IF97 reference points)', () => {
@@ -100,8 +105,39 @@ test('saturated steam temperature (IAPWS-IF97 reference points)', () => {
   assert.throws(() => FT.steamSatTemp({ bar: 300, gauge: false }));
 });
 
-test('every bolt size has a thread pitch', () => {
+test('every bolt size has a thread pitch; every flange thread has a hole size', () => {
   for (const t of Object.keys(FT.BOLTS)) assert.ok(FT.PITCH[t] > 0, t);
+  for (const pn of Object.keys(FT.FLANGES)) for (const dn of FT.sizesFor(Number(pn))) {
+    const t = FT.FLANGES[pn][dn][1];
+    assert.ok(FT.FLANGE_HOLE[t] > FT.BOLTS[t].d, `no EN 1092-1 hole for ${t}`);
+  }
+});
+
+test('spanner sizes: EN ISO 4032 and DIN 934 differ only at M10, M12, M14, M22', () => {
+  const diff = Object.keys(FT.BOLTS).filter((t) => FT.BOLTS[t].s !== FT.BOLTS[t].sDin);
+  assert.deepEqual(diff, ['M10', 'M12', 'M14', 'M22']);
+  assert.equal(FT.BOLTS.M10.af, '16 (DIN 17)');
+  assert.equal(FT.BOLTS.M16.af, '24');
+});
+
+test('VDI 2230 general bolt torque matches the published table values', () => {
+  // VDI 2230 Part 1 Table A1 (μ 0.12, 90 % utilisation): M10 8.8 ≈ 51 Nm, M12 8.8 ≈ 87 Nm,
+  // M16 8.8 ≈ 210 Nm, M16 10.9 ≈ 310 Nm. Allow 3 % for bearing-face geometry.
+  const pct = (a, b) => Math.abs(a - b) / b;
+  assert.ok(pct(FT.boltTorque({ size: 'M10', grade: '8.8', mu: 0.12 }).torque, 51) < 0.03);
+  assert.ok(pct(FT.boltTorque({ size: 'M12', grade: '8.8', mu: 0.12 }).torque, 87) < 0.03);
+  assert.ok(pct(FT.boltTorque({ size: 'M16', grade: '8.8', mu: 0.12 }).torque, 210) < 0.03);
+  assert.ok(pct(FT.boltTorque({ size: 'M16', grade: '10.9', mu: 0.12 }).torque, 310) < 0.03);
+  // 8.8 uses Rp0.2 640 up to M16 and 660 above (EN ISO 898-1)
+  assert.equal(FT.boltTorque({ size: 'M16', grade: '8.8', mu: 0.12 }).rp, 640);
+  assert.equal(FT.boltTorque({ size: 'M20', grade: '8.8', mu: 0.12 }).rp, 660);
+  // stainless A2-70 is below 8.8; a DIN nut (bigger AF) needs slightly more torque
+  const a2 = FT.boltTorque({ size: 'M10', grade: 'A2-70', mu: 0.12 });
+  assert.ok(a2.stainless && a2.torque < 40 && a2.torque > 30);
+  assert.ok(FT.boltTorque({ size: 'M10', grade: '8.8', mu: 0.12, nut: 'din' }).torque >
+    FT.boltTorque({ size: 'M10', grade: '8.8', mu: 0.12 }).torque);
+  assert.throws(() => FT.boltTorque({ size: 'M11', grade: '8.8', mu: 0.12 }));
+  assert.throws(() => FT.boltTorque({ size: 'M10', grade: '8.8', mu: 0.5 }));
 });
 
 test('unit conversion factors', () => {

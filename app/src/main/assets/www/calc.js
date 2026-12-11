@@ -1,29 +1,59 @@
 /*
  * Flange Torque — calculation core.
  * Flange bolting: EN 1092-1 (steel flanges, PN designated), DN15–DN600, PN6–PN40.
- * Torque method: T = K · F · d   (short-form nut-factor method, as used with
- * EN 1591-4 / ASME PCC-1 assembly practice).
- *   F = target bolt stress (fraction of bolt yield Rp0.2) × tensile stress area As
- *   K = nut factor for the lubricant used, d = nominal bolt diameter.
+ * Flange torque: BS EN 1591-1 torque-wrench formula (informative annex on tightening)
+ *   T = F · (0.159·P + 0.577·μ·d2 + 0.5·μ·dn)
+ *   F  = target bolt stress (fraction of bolt yield Rp0.2) × tensile stress area As
+ *   P  = thread pitch, d2 = pitch diameter, dn = mean nut-face diameter (AF + hole) / 2
+ *   μ  = friction coefficient for the lubricant (thread and nut face).
+ * General bolts: VDI 2230 Part 1 assembly preload (90 % utilisation of Rp0.2 under
+ *   tension + torsion) and tightening torque, with strengths from EN ISO 898-1
+ *   (carbon/alloy steel) and EN ISO 3506-1 (stainless).
  * Works in a browser (window.FT) and in Node (module.exports) for tests.
  */
 (function (root) {
   'use strict';
 
-  // ISO 898-1 / ISO 724 tensile stress area As (mm²), ISO 4032 nut across-flats (mm)
-  var BOLTS = {
-    M10: { d: 10, As: 58.0, af: '16' },
-    M12: { d: 12, As: 84.3, af: '18 (DIN 19)' },
-    M16: { d: 16, As: 157, af: '24' },
-    M20: { d: 20, As: 245, af: '30' },
-    M24: { d: 24, As: 353, af: '36' },
-    M27: { d: 27, As: 459, af: '41' },
-    M30: { d: 30, As: 561, af: '46' },
-    M33: { d: 33, As: 694, af: '50' },
-    M36: { d: 36, As: 817, af: '55' },
-    M39: { d: 39, As: 976, af: '60' },
-    M45: { d: 45, As: 1306, af: '70' }
-  };
+  // Metric coarse bolts. d (mm), P pitch (ISO 261), As tensile stress area mm² (EN ISO 898-1),
+  // s = across flats: EN ISO 4032 / 4014 / 4017 (current) and DIN 934 / 931 / 933 (older, still sold),
+  // dh = clearance hole, medium series (EN 20273).
+  var BOLT_ROWS = [
+    // size  d   P     As     sISO sDIN  dh
+    ['M3', 3, 0.5, 5.03, 5.5, 5.5, 3.4],
+    ['M4', 4, 0.7, 8.78, 7, 7, 4.5],
+    ['M5', 5, 0.8, 14.2, 8, 8, 5.5],
+    ['M6', 6, 1.0, 20.1, 10, 10, 6.6],
+    ['M8', 8, 1.25, 36.6, 13, 13, 9],
+    ['M10', 10, 1.5, 58.0, 16, 17, 11],
+    ['M12', 12, 1.75, 84.3, 18, 19, 13.5],
+    ['M14', 14, 2.0, 115, 21, 22, 15.5],
+    ['M16', 16, 2.0, 157, 24, 24, 17.5],
+    ['M18', 18, 2.5, 192, 27, 27, 20],
+    ['M20', 20, 2.5, 245, 30, 30, 22],
+    ['M22', 22, 2.5, 303, 34, 32, 24],
+    ['M24', 24, 3.0, 353, 36, 36, 26],
+    ['M27', 27, 3.0, 459, 41, 41, 30],
+    ['M30', 30, 3.5, 561, 46, 46, 33],
+    ['M33', 33, 3.5, 694, 50, 50, 36],
+    ['M36', 36, 4.0, 817, 55, 55, 39],
+    ['M39', 39, 4.0, 976, 60, 60, 42],
+    ['M42', 42, 4.5, 1121, 65, 65, 45],
+    ['M45', 45, 4.5, 1306, 70, 70, 48],
+    ['M48', 48, 5.0, 1473, 75, 75, 52]
+  ];
+  var BOLTS = {}, PITCH = {};
+  BOLT_ROWS.forEach(function (r) {
+    BOLTS[r[0]] = {
+      d: r[1], P: r[2], As: r[3], s: r[4], sDin: r[5], dh: r[6],
+      d2: r[1] - 0.649519 * r[2],          // pitch diameter (ISO 724)
+      d3: r[1] - 1.226869 * r[2],          // minor diameter of the bolt
+      af: r[4] === r[5] ? String(r[4]) : r[4] + ' (DIN ' + r[5] + ')'
+    };
+    PITCH[r[0]] = r[2];
+  });
+
+  // EN 1092-1 bolt-hole diameter for each thread used on flanges (mm)
+  var FLANGE_HOLE = { M10: 11, M12: 14, M16: 18, M20: 22, M24: 26, M27: 30, M30: 33, M33: 36, M36: 39, M39: 42, M45: 48 };
 
   // EN 1092-1 bolting: [number of bolts, thread, bolt circle (PCD) mm]
   var FLANGES = {
@@ -89,14 +119,32 @@
     spiral: { name: 'Spiral wound (graphite, with rings)', frac: 0.50, hard: true }
   };
 
-  // Nut factor K by lubricant
+  // Friction coefficient μ (thread and nut face) by lubricant: typical mid-range values
+  // within the VDI 2230 friction classes. Use the lubricant maker's μ when it is given.
   var LUBES = {
-    dry: { name: 'Dry / as received', k: 0.20 },
-    oil: { name: 'Light machine oil', k: 0.18 },
-    nickel: { name: 'Nickel anti-seize', k: 0.16 },
-    copper: { name: 'Copper anti-seize', k: 0.15 },
-    moly: { name: 'Moly (MoS₂) paste', k: 0.12 }
+    dry: { name: 'Dry / as received', mu: 0.16 },
+    oil: { name: 'Light machine oil', mu: 0.14 },
+    nickel: { name: 'Nickel anti-seize', mu: 0.13 },
+    copper: { name: 'Copper anti-seize', mu: 0.12 },
+    moly: { name: 'Moly (MoS₂) paste', mu: 0.08 }
   };
+
+  // Property classes for general bolts: minimum Rp0.2 (MPa).
+  // EN ISO 898-1 (8.8: 640 up to M16, 660 above) and EN ISO 3506-1 (stainless).
+  var GRADES = {
+    '8.8': { name: '8.8 steel', rp: function (d) { return d <= 16 ? 640 : 660; } },
+    '10.9': { name: '10.9 steel', rp: function () { return 940; } },
+    '12.9': { name: '12.9 steel', rp: function () { return 1100; } },
+    'A2-50': { name: 'Stainless A2/A4-50', rp: function () { return 210; }, stainless: true },
+    'A2-70': { name: 'Stainless A2/A4-70', rp: function () { return 450; }, stainless: true },
+    'A4-80': { name: 'Stainless A2/A4-80', rp: function () { return 600; }, stainless: true }
+  };
+  var MU_CHOICES = [0.08, 0.10, 0.12, 0.14, 0.16, 0.20];
+
+  /** EN 1591-1 / VDI 2230 thread torque for a bolt force F (N) → Nm. dn = mean nut-face diameter. */
+  function torqueFor(F, b, mu, dn) {
+    return F * (0.159 * b.P + 0.577 * mu * b.d2 + 0.5 * mu * dn) / 1000;
+  }
 
   // Cross-pattern (star) tightening order, legacy sequence per ASME PCC-1 Table 4
   var SEQUENCES = {
@@ -118,7 +166,7 @@
   }
 
   /**
-   * opts: { pn, dn, material, gasket, lube, frac (optional override 0..1), k (optional override) }
+   * opts: { pn, dn, material, gasket, lube, frac (optional override 0..1), mu (optional override) }
    * Returns all results in SI (N, Nm, MPa, mm) plus warnings.
    */
   function calculate(opts) {
@@ -130,15 +178,17 @@
     if (!mat || !gas || !lube) throw new Error('Unknown material, gasket or lubricant');
 
     var frac = typeof opts.frac === 'number' ? opts.frac : gas.frac;
-    var k = typeof opts.k === 'number' ? opts.k : lube.k;
+    var mu = typeof opts.mu === 'number' ? opts.mu : lube.mu;
     if (!(frac > 0 && frac <= 0.9)) throw new Error('Target bolt stress must be 1–90 % of yield');
-    if (!(k >= 0.05 && k <= 0.35)) throw new Error('Nut factor K must be between 0.05 and 0.35');
+    if (!(mu >= 0.04 && mu <= 0.30)) throw new Error('Friction μ must be between 0.04 and 0.30');
 
     var bolt = BOLTS[row[1]];
     var count = row[0];
     var stress = frac * mat.yield;                 // MPa
     var preload = stress * bolt.As;                // N per bolt
-    var torque = k * preload * bolt.d / 1000;      // Nm
+    var dn = (bolt.s + FLANGE_HOLE[row[1]]) / 2;   // mean nut-face diameter, mm
+    var torque = torqueFor(preload, bolt, mu, dn); // Nm, EN 1591-1
+    var k = torque * 1000 / (preload * bolt.d);    // equivalent nut factor, for reference
     var warnings = [];
 
     if (gas.hard && (opts.material === '5.6' || opts.material === 'A2-70')) {
@@ -155,7 +205,7 @@
     return {
       pn: opts.pn, dn: opts.dn, nps: NPS[opts.dn],
       count: count, thread: row[1], pcd: row[2], af: bolt.af, As: bolt.As, d: bolt.d,
-      yield: mat.yield, frac: frac, k: k,
+      yield: mat.yield, frac: frac, mu: mu, k: k,
       stress: stress, preload: preload, totalLoad: preload * count, torque: torque,
       passes: PASSES.map(function (p) { return { pct: p * 100, torque: torque * p }; }),
       sequence: SEQUENCES[count] || null,
@@ -208,7 +258,8 @@
       'Flange: DN' + r.dn + ' (' + r.nps + ') PN' + r.pn + ' EN 1092-1',
       'Bolting: ' + r.count + ' × ' + r.thread + ', ' + MATERIALS[extra.material].name,
       'Gasket: ' + GASKETS[extra.gasket].name,
-      'Lubricant: ' + LUBES[extra.lube].name + ' (K ' + r.k.toFixed(2) + ')',
+      'Lubricant: ' + LUBES[extra.lube].name + ' (μ ' + r.mu.toFixed(2) + ')',
+      'Torque method: BS EN 1591-1',
       'Target bolt stress: ' + Math.round(r.stress) + ' MPa (' + Math.round(r.frac * 100) + '% of yield)',
       'Final torque: ' + Math.round(r.torque) + ' Nm (' + Math.round(r.torque * CONV.NM_TO_FTLB) + ' ft·lbf)',
       'Passes: 30% / 60% / 100% star, then 100% check round'
@@ -230,8 +281,28 @@
     ['Pull-up', 'faces should close by hand-tight bolting, not by forcing with high torque']
   ];
 
-  // ISO 261 coarse thread pitch (mm)
-  var PITCH = { M10: 1.5, M12: 1.75, M16: 2.0, M20: 2.5, M24: 3.0, M27: 3.0, M30: 3.5, M33: 3.5, M36: 4.0, M39: 4.0, M45: 4.5 };
+  /**
+   * General bolt torque by VDI 2230 Part 1 (the method behind the usual European torque tables).
+   * opts: { size, grade, mu (thread = head friction), util (default 0.9 of Rp0.2), nut: 'iso' | 'din' }
+   * Preload FM = ν·Rp0.2·As / √(1 + 3·[1.5·(d2/d0)·(P/(π·d2) + 1.155·μ)]²), d0 = (d2 + d3)/2
+   * Torque  MA = FM·(0.16·P + 0.58·d2·μ + μ·DKm/2), DKm = (s + dh)/2
+   */
+  function boltTorque(opts) {
+    var b = BOLTS[opts.size], g = GRADES[opts.grade];
+    if (!b || !g) throw new Error('Unknown bolt size or grade');
+    var mu = opts.mu, util = typeof opts.util === 'number' ? opts.util : 0.9;
+    if (!(mu >= 0.04 && mu <= 0.30)) throw new Error('Friction μ must be between 0.04 and 0.30');
+    if (!(util > 0 && util <= 0.9)) throw new Error('Utilisation must be up to 90 %');
+    var s = opts.nut === 'din' ? b.sDin : b.s;
+    var rp = g.rp(b.d);
+    var d0 = (b.d2 + b.d3) / 2;
+    var red = Math.sqrt(1 + 3 * Math.pow(1.5 * (b.d2 / d0) * (b.P / (Math.PI * b.d2) + 1.155 * mu), 2));
+    var preload = util * rp * b.As / red;                                    // N
+    var dkm = (s + b.dh) / 2;
+    var torque = preload * (0.16 * b.P + 0.58 * b.d2 * mu + mu * dkm / 2) / 1000;   // Nm
+    return { size: opts.size, grade: opts.grade, mu: mu, util: util, rp: rp, s: s, sIso: b.s, sDin: b.sDin,
+      preload: preload, torque: torque, stainless: !!g.stainless };
+  }
 
   /**
    * Saturated steam temperature from pressure (IAPWS-IF97 region 4 backward equation).
@@ -252,7 +323,8 @@
   }
 
   var api = {
-    PITCH: PITCH, steamSatTemp: steamSatTemp,
+    PITCH: PITCH, steamSatTemp: steamSatTemp, GRADES: GRADES, MU_CHOICES: MU_CHOICES,
+    FLANGE_HOLE: FLANGE_HOLE, boltTorque: boltTorque,
     BOLTS: BOLTS, FLANGES: FLANGES, NPS: NPS, MATERIALS: MATERIALS, GASKETS: GASKETS,
     LUBES: LUBES, SEQUENCES: SEQUENCES, CONV: CONV, ALIGNMENT: ALIGNMENT,
     sizesFor: sizesFor, calculate: calculate, handWrench: handWrench, hydraulic: hydraulic, record: record

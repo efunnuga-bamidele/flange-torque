@@ -3,7 +3,7 @@ plugins {
 }
 
 // SemVer from the git tag in CI (v1.2.3 -> 1.2.3); local builds fall back to 1.0.0.
-val versionNameValue: String = (System.getenv("APP_VERSION") ?: "1.0.0").removePrefix("v")
+val versionNameValue: String = (System.getenv("APP_VERSION") ?: "1.1.0").removePrefix("v")
 val versionParts = versionNameValue.split(".").map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)
 val versionCodeValue = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
 

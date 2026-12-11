@@ -103,12 +103,12 @@
       <div><label for="lube">Lubricant</label><select id="lube"></select></div>
     </div>
     <details style="margin-top:12px">
-      <summary>Advanced: target stress and nut factor</summary>
+      <summary>Advanced: target stress and friction</summary>
       <div class="grid2">
         <div><label for="frac">Target bolt stress (% of yield)</label><input id="frac" type="number" min="1" max="90" step="1" inputmode="decimal"></div>
-        <div><label for="kval">Nut factor K</label><input id="kval" type="number" min="0.05" max="0.35" step="0.01" inputmode="decimal"></div>
+        <div><label for="kval">Friction μ (thread and nut)</label><input id="kval" type="number" min="0.04" max="0.30" step="0.01" inputmode="decimal"></div>
       </div>
-      <p class="note">These fill in from the gasket and lubricant you choose. Change them to match the gasket maker’s data sheet or your site procedure.</p>
+      <p class="note">These fill in from the gasket and lubricant you choose. Change them to match the gasket maker’s data sheet, the lubricant’s stated μ, or your site procedure.</p>
     </details>
   </section>
 
@@ -137,13 +137,33 @@
   </section>
 
   <section class="card note">
-    <p style="margin-top:0"><strong>Method.</strong> T = K × F × d. F is the target bolt stress × tensile stress area. Flange bolting is from EN 1092-1, and the star sequence follows ASME PCC-1.</p>
+    <p style="margin-top:0"><strong>Method: BS EN 1591-1.</strong> T = F × (0.159 P + 0.577 μ d₂ + 0.5 μ dₙ). F is the target bolt stress × tensile stress area, P the pitch, d₂ the pitch diameter and dₙ the mean nut-face diameter. Flange bolting is from EN 1092-1, and the star sequence follows ASME PCC-1.</p>
     <p>The PN number is the maximum pressure in bar at 20 °C. On steam, the allowed pressure drops as temperature rises, so check the EN 1092-1 pressure/temperature table for your flange material.</p>
     <p style="margin-bottom:0">These are starting values. The gasket maker’s data and your site bolting procedure always come first. Re-torque hot only if the gasket maker allows it.</p>
   </section>
 </div>
 
 <div id="tab-tools" hidden>
+  <section class="card">
+    <h2>Bolt torque &amp; spanner (general bolts)</h2>
+    <p class="note" style="margin-top:0">For bolts that are not on a gasketed flange: brackets, covers, motor feet, pump bases.</p>
+    <div class="grid2">
+      <div><label for="gbSize">Bolt size</label><select id="gbSize"></select></div>
+      <div><label for="gbGrade">Grade (head marking)</label><select id="gbGrade"></select></div>
+    </div>
+    <div class="grid2">
+      <div><label for="gbMu">Friction μ</label><select id="gbMu"></select></div>
+      <div><label>Nut / head standard</label><div class="seg" style="display:flex"><button id="gbIso" style="flex:1">ISO</button><button id="gbDin" style="flex:1">DIN</button></div></div>
+    </div>
+    <div style="text-align:center;margin-top:14px"><div class="note">Tightening torque</div><div class="big" id="gbT">–</div><div class="note" id="gbAlt"></div></div>
+    <div class="kv" id="gbOut" style="margin-top:10px"></div>
+    <div id="gbWarn"></div>
+    <details style="margin-top:12px"><summary>Full table for this grade and μ</summary>
+      <table style="margin-top:8px"><thead><tr><th>Size</th><th>Spanner ISO / DIN</th><th>Preload</th><th>Torque</th></tr></thead><tbody id="gbTable"></tbody></table>
+    </details>
+    <p class="note">Method: VDI 2230 Part 1, 90 % of yield at assembly, the basis of the usual European torque tables. Strengths from BS EN ISO 898-1 (steel) and BS EN ISO 3506-1 (stainless). μ 0.12 is lightly oiled steel. Use the bolt or lubricant maker’s values when you have them.</p>
+  </section>
+
   <section class="card">
     <div class="note" id="toolsFor"></div>
     <h2 style="margin-top:6px">Hand torque wrench</h2>
@@ -227,7 +247,8 @@
     gasket: store.get('gasket', 'cnaf'),
     material: store.get('material', '8.8'),
     lube: store.get('lube', 'copper'),
-    frac: null, k: null
+    frac: null, mu: null,
+    gb: store.get('gb', { size: 'M16', grade: '8.8', mu: 0.12, nut: 'iso' })
   };
 
   function fmt(n, dp) { return n.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
@@ -285,11 +306,11 @@
 
   function render() {
     $('frac').value = state.frac !== null ? Math.round(state.frac * 100) : Math.round(FT.GASKETS[state.gasket].frac * 100);
-    $('kval').value = (state.k !== null ? state.k : FT.LUBES[state.lube].k).toFixed(2);
+    $('kval').value = (state.mu !== null ? state.mu : FT.LUBES[state.lube].mu).toFixed(2);
     var r;
     try {
       r = FT.calculate({ pn: state.pn, dn: state.dn, material: state.material, gasket: state.gasket, lube: state.lube,
-        frac: state.frac !== null ? state.frac : undefined, k: state.k !== null ? state.k : undefined });
+        frac: state.frac !== null ? state.frac : undefined, mu: state.mu !== null ? state.mu : undefined });
     } catch (e) {
       $('torque').textContent = '–'; $('torqueAlt').textContent = '';
       $('warnings').innerHTML = '<p class="warn err">' + e.message + '</p>';
@@ -312,7 +333,8 @@
       ['Target bolt stress', stressStr(r.stress) + ' (' + fmt(r.frac * 100, 0) + '%)'],
       ['Preload per bolt', forceStr(r.preload)],
       ['Total bolt load', forceStr(r.totalLoad)],
-      ['Nut factor K', fmt(r.k, 2)]
+      ['Friction μ', fmt(r.mu, 2)],
+      ['Equivalent nut factor K', fmt(r.k, 3)]
     ];
     $('bolting').innerHTML = rows.map(function (kv) { return '<div>' + kv[0] + '</div><div>' + kv[1] + '</div>'; }).join('');
 
@@ -500,12 +522,12 @@
   function widgetHtml(name) {
     if (name === 'alignment') return rowsHtml(FT.ALIGNMENT);
     if (name === 'bolts') {
-      return '<table><thead><tr><th>Size</th><th>Pitch</th><th>Spanner</th><th>Stress area</th></tr></thead><tbody>' +
+      return '<table><thead><tr><th>Size</th><th>Pitch</th><th>Spanner ISO (DIN)</th><th>Stress area</th></tr></thead><tbody>' +
         Object.keys(FT.BOLTS).map(function (t) {
           var b = FT.BOLTS[t];
           var area = metricNow() ? fmt(b.As, 0) + ' mm²' : fmt(b.As / 645.16, 3) + ' in²';
           return '<tr><td>' + t + '</td><td>' + FT.PITCH[t] + ' mm</td><td>' + b.af + '</td><td>' + area + '</td></tr>';
-        }).join('') + '</tbody></table>';
+        }).join('') + '</tbody></table><p class="note">EN ISO 4032 / 4014 / 4017 spanner sizes; the older DIN 934 / 931 / 933 sizes, still common in UK stock, differ at M10 (17), M12 (19), M14 (22) and M22 (32). Heavy-hex nuts on B7 studs are bigger again.</p>';
     }
     if (name === 'steam') {
       return '<div class="grid2"><div><label for="stP">Pressure (' + (metricNow() ? 'bar g' : 'psi g') + ')</label>' +
@@ -584,7 +606,7 @@
     $('uMetric').setAttribute('aria-pressed', String(u === 'metric'));
     $('uImperial').setAttribute('aria-pressed', String(u === 'imperial'));
     syncToolInputs();
-    buildDN(); render();
+    buildDN(); render(); renderGb();
     if (openTopicId) openTopic(openTopicId);
   }
 
@@ -593,9 +615,9 @@
   $('dn').onchange = function (e) { state.dn = Number(e.target.value); store.set('dn', state.dn); render(); };
   $('gasket').onchange = function (e) { state.gasket = e.target.value; state.frac = null; store.set('gasket', state.gasket); render(); };
   $('material').onchange = function (e) { state.material = e.target.value; store.set('material', state.material); render(); };
-  $('lube').onchange = function (e) { state.lube = e.target.value; state.k = null; store.set('lube', state.lube); render(); };
+  $('lube').onchange = function (e) { state.lube = e.target.value; state.mu = null; store.set('lube', state.lube); render(); };
   $('frac').oninput = function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) { state.frac = v / 100; renderKeepInputs(); } };
-  $('kval').oninput = function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) { state.k = v; renderKeepInputs(); } };
+  $('kval').oninput = function (e) { var v = parseFloat(e.target.value); if (!isNaN(v)) { state.mu = v; renderKeepInputs(); } };
 
   // Re-render results without overwriting the field the user is typing in
   function renderKeepInputs() {
@@ -603,6 +625,50 @@
     render();
     $('frac').value = f; $('kval').value = k;
   }
+
+  // ---------- General bolt torque (VDI 2230) ----------
+  function renderGb() {
+    var g = state.gb, metric = state.units === 'metric';
+    $('gbIso').setAttribute('aria-pressed', String(g.nut === 'iso'));
+    $('gbDin').setAttribute('aria-pressed', String(g.nut === 'din'));
+    var r;
+    try { r = FT.boltTorque(g); } catch (e) { $('gbT').textContent = '–'; $('gbWarn').innerHTML = '<p class="warn err">' + e.message + '</p>'; return; }
+    $('gbT').textContent = torqueStr(r.torque);
+    $('gbAlt').textContent = metric ? '≈ ' + fmt(r.torque * C.NM_TO_FTLB, 0) + ' ft·lbf' : '≈ ' + fmt(r.torque, 0) + ' Nm';
+    var b = FT.BOLTS[g.size];
+    $('gbOut').innerHTML = [
+      ['Spanner / socket', r.s + ' mm' + (b.s !== b.sDin ? ' (' + (g.nut === 'iso' ? 'DIN ' + b.sDin : 'ISO ' + b.s) + ' mm)' : '')],
+      ['Thread', g.size + ' × ' + b.P + ' mm pitch'],
+      ['Preload', forceStr(r.preload)],
+      ['Yield Rp0.2', stressStr(r.rp)]
+    ].map(function (kv) { return '<div>' + kv[0] + '</div><div>' + kv[1] + '</div>'; }).join('');
+    var w = [];
+    if (r.stainless) w.push('Stainless galls easily. Use anti-seize and tighten slowly; dry stainless can seize before reaching this torque.');
+    if (r.stainless && b.d > 24) w.push('Check the head marking: larger stainless bolts are often only class 50.');
+    $('gbWarn').innerHTML = w.map(function (x) { return '<p class="warn">⚠ ' + x + '</p>'; }).join('');
+    $('gbTable').innerHTML = Object.keys(FT.BOLTS).map(function (t) {
+      var x = FT.boltTorque({ size: t, grade: g.grade, mu: g.mu, nut: g.nut }), bb = FT.BOLTS[t];
+      var sp = bb.s === bb.sDin ? String(bb.s) : bb.s + ' / ' + bb.sDin;
+      return '<tr' + (t === g.size ? ' style="color:var(--accent);font-weight:700"' : '') + '><td>' + t + '</td><td>' + sp + '</td><td>' + forceStr(x.preload) + '</td><td>' + torqueStr(x.torque) + '</td></tr>';
+    }).join('');
+  }
+  function setGb(k, v) { state.gb[k] = v; store.set('gb', state.gb); renderGb(); }
+  (function initGb() {
+    var sz = $('gbSize'), gr = $('gbGrade'), mu = $('gbMu');
+    Object.keys(FT.BOLTS).forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t; sz.appendChild(o); });
+    Object.keys(FT.GRADES).forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = FT.GRADES[t].name; gr.appendChild(o); });
+    var muName = { 0.08: 'MoS₂', 0.10: 'anti-seize', 0.12: 'oiled', 0.14: 'zinc, oiled', 0.16: 'dry', 0.20: 'dry stainless' };
+    FT.MU_CHOICES.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = m.toFixed(2) + ' · ' + muName[m]; mu.appendChild(o); });
+    if (!FT.BOLTS[state.gb.size]) state.gb.size = 'M16';
+    if (!FT.GRADES[state.gb.grade]) state.gb.grade = '8.8';
+    if (FT.MU_CHOICES.indexOf(state.gb.mu) < 0) state.gb.mu = 0.12;
+    sz.value = state.gb.size; gr.value = state.gb.grade; mu.value = String(state.gb.mu);
+    sz.onchange = function (e) { setGb('size', e.target.value); };
+    gr.onchange = function (e) { setGb('grade', e.target.value); };
+    mu.onchange = function (e) { setGb('mu', parseFloat(e.target.value)); };
+    $('gbIso').onclick = function () { setGb('nut', 'iso'); };
+    $('gbDin').onclick = function () { setGb('nut', 'din'); };
+  })();
 
   fillSelect($('gasket'), FT.GASKETS, state.gasket);
   fillSelect($('material'), FT.MATERIALS, state.material);
